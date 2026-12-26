@@ -65,7 +65,7 @@ details.settings[open]{display:grid;gap:10px}
 .ar{font-family:var(--arabic);direction:rtl;text-align:right;font-size:1.15rem;line-height:1.9}
 .en{font-size:1rem}
 .actions{display:flex;flex-wrap:wrap;gap:8px}
-.hist{display:grid;gap:6px}
+.hist{display:grid;gap:6px;grid-template-columns:minmax(0,1fr)}
 .hist button{background:var(--bg);color:var(--fg);border:1px solid var(--line);text-align:left;font-weight:500;display:flex;justify-content:space-between;gap:8px}
 .hist button span:last-child{color:var(--muted);font:12px var(--mono);white-space:nowrap}
 .hist button span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
@@ -76,7 +76,17 @@ details.settings[open]{display:grid;gap:10px}
 .warn{color:var(--danger)}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+.seg time{white-space:nowrap}
+.hint{font-size:.8rem;color:var(--muted);margin:0}
+.engine{font:12px var(--mono);color:var(--muted)}
+select.dialect{font-weight:600}
+.fixrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.fixrow>*{flex:1 1 200px;min-width:0}
+label.pick{display:block;text-align:center;padding:12px;border:1.5px dashed var(--line);border-radius:10px;color:var(--fg);cursor:pointer;word-break:break-word;font-size:.9rem}
+label.pick.has{border-color:var(--accent);border-style:solid;background:var(--accent-soft)}
+.seg .raw{font-family:var(--arabic);direction:rtl;text-align:right;font-size:.85rem;color:var(--muted);text-decoration:line-through}
 </style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 </head>
 <body>
 <div class="wrap">
@@ -87,10 +97,10 @@ details.settings[open]{display:grid;gap:10px}
 
   <section class="card" id="setupCard">
     <div class="field">
-      <label for="key">Groq API key</label>
+      <label for="key">Groq API key (transcription)</label>
       <input type="password" id="key" placeholder="gsk_…" autocomplete="off" spellcheck="false">
     </div>
-    <p class="note">Free key: <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>. It stays in this browser only.</p>
+    <p class="note">Free key: <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>. Keys stay in this browser only.</p>
   </section>
 
   <section class="card">
@@ -101,30 +111,41 @@ details.settings[open]{display:grid;gap:10px}
     <input type="file" id="file" accept="audio/*,video/*,.m4a,.mp3,.wav,.mp4,.mov,.ogg,.opus,.aac,.webm,.mkv">
     <div class="or"><span>or paste a link</span></div>
     <div class="linkrow">
-      <input type="text" id="link" inputmode="url" placeholder="https://… link to an audio or video file" autocomplete="off" spellcheck="false">
+      <input type="text" id="link" inputmode="url" placeholder="YouTube, X, TikTok or a direct file link" autocomplete="off" spellcheck="false">
       <button class="ghost" id="clearLink" type="button" hidden>Clear</button>
     </div>
     <p class="note" id="linkNote" hidden></p>
-    <div class="field">
-      <label for="ctx">Context (optional)</label>
-      <input type="text" id="ctx" placeholder="e.g. tafsir lecture, Surah al-Baqarah">
+    <div class="row">
+      <div class="field"><label for="dialect">Dialect</label>
+        <select id="dialect" class="dialect"></select></div>
+      <div class="field"><label for="ctx">Context (optional)</label>
+        <input type="text" id="ctx" placeholder="e.g. TikTok interview, tafsir lecture"></div>
     </div>
     <details class="settings">
       <summary>Settings</summary>
+      <div class="field"><label for="ekey">ElevenLabs API key (best transcription)</label>
+        <input type="password" id="ekey" placeholder="sk_…" autocomplete="off" spellcheck="false"></div>
+      <p class="note">Much better on Gulf dialect than Whisper, and reads YouTube links without the link helper. Get a key at <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener">elevenlabs.io</a>. Leave empty to use Whisper on Groq.</p>
       <div class="row">
-        <div class="field"><label for="asr">Transcription</label>
+        <div class="field"><label for="ckey">Claude API key (clean-up + translation)</label>
+          <input type="password" id="ckey" placeholder="sk-ant-…" autocomplete="off" spellcheck="false"></div>
+        <div class="field"><label for="cmodel">Claude model</label>
+          <input type="text" id="cmodel" value="claude-sonnet-5-6" spellcheck="false"></div>
+      </div>
+      <p class="note">Get a key at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>. Without one, the free Groq model below does the clean-up and translation (weaker on dialect).</p>
+      <div class="row">
+        <div class="field"><label for="asr">Whisper model (if no ElevenLabs key)</label>
           <select id="asr"><option value="whisper-large-v3">Whisper large-v3 (best)</option><option value="whisper-large-v3-turbo">Whisper large-v3 turbo (faster)</option></select></div>
-        <div class="field"><label for="llm">Translation model</label>
+        <div class="field"><label for="llm">Fallback model (Groq)</label>
           <input type="text" id="llm" value="openai/gpt-oss-120b" spellcheck="false"></div>
       </div>
       <div class="row">
         <div class="field"><label for="helper">Link helper address</label>
-          <input type="text" id="helper" inputmode="url" placeholder="https://yourname-scribear-helper.hf.space" spellcheck="false" autocomplete="off"></div>
+          <input type="text" id="helper" inputmode="url" placeholder="https://yourname-scribear-helper.onrender.com" spellcheck="false" autocomplete="off"></div>
         <div class="field"><label for="hkey">Link helper key</label>
           <input type="password" id="hkey" autocomplete="off" spellcheck="false"></div>
       </div>
-      <p class="note">Needed for YouTube, TikTok, Instagram and X links.</p>
-      <button class="ghost" id="forget" type="button">Remove saved key</button>
+      <button class="ghost" id="forget" type="button">Remove saved Groq key</button>
     </details>
     <button id="go" disabled>Transcribe &amp; translate</button>
     <div id="prog" hidden>
@@ -133,20 +154,34 @@ details.settings[open]{display:grid;gap:10px}
     </div>
   </section>
 
+  <section class="card">
+    <div class="field"><label>Fix an existing SRT</label></div>
+    <p class="hint">Load an old subtitle file to correct its Arabic and re-translate it. If you also choose the audio above (file or link), it is transcribed again with the new settings and the old file is used as a reference.</p>
+    <div class="fixrow">
+      <label class="pick" id="srtLbl" for="srtFile">Choose .srt / .vtt</label>
+      <input type="file" id="srtFile" accept=".srt,.vtt,text/plain">
+      <button id="fixGo" disabled>Fix SRT</button>
+    </div>
+  </section>
+
   <section class="card" id="result" hidden>
     <div class="tabs" role="tablist">
       <button role="tab" data-v="bi" aria-selected="true">Both</button>
       <button role="tab" data-v="en" aria-selected="false">English</button>
       <button role="tab" data-v="ar" aria-selected="false">Arabic</button>
+      <button role="tab" data-v="diff" aria-selected="false">Corrections</button>
     </div>
+    <p class="engine" id="engine"></p>
     <div class="reader" id="reader"></div>
     <div class="actions">
       <button class="ghost" data-copy="en">Copy English</button>
       <button class="ghost" data-copy="ar">Copy Arabic</button>
+      <button class="ghost" data-dl="ar-en.srt">Both .srt</button>
       <button class="ghost" data-dl="en.srt">English .srt</button>
       <button class="ghost" data-dl="ar.srt">Arabic .srt</button>
-      <button class="ghost" data-dl="ar-en.srt">Both .srt</button>
-      <button class="ghost" data-dl="en.txt">English .txt</button>
+      <button class="ghost" data-dl="ar-en.vtt">.vtt</button>
+      <button class="ghost" data-dl="txt">.txt</button>
+      <button class="ghost" data-dl="docx">.docx</button>
     </div>
   </section>
 
@@ -155,43 +190,42 @@ details.settings[open]{display:grid;gap:10px}
     <div class="hist" id="hist"></div>
   </section>
 </div>
-
 <script>
 const $=s=>document.querySelector(s);
 const API="https://api.groq.com/openai/v1";
 const SR=16000, CHUNK_SEC=600; // 10-min chunks ≈ 19 MB WAV, under Groq's 25 MB limit
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
              set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-let file=null, cur=null, view="bi", busy=false;
+let file=null, srtFile=null, cur=null, view="bi", busy=false;
+
+// ---------- dialects: Whisper is primed with everyday words of the dialect ----------
+const DIALECTS={
+ "Gulf / Saudi":{name:"Gulf (Saudi/Khaleeji) Arabic",prompt:"وش السالفة؟ والله ما أدري، أبي أشوف. هذي المرة طيبة، زي الناس. يلا خلاص، إيش تبي؟ ليش كذا؟ مرة حلو، وايد، الحين، شلون، تراه، عاد."},
+ "Levantine":{name:"Levantine (Syrian/Lebanese/Palestinian/Jordanian) Arabic",prompt:"شو عم تحكي؟ والله ما بعرف، بدي شوف. هيك أحسن، كتير منيح. يلا خلص، ليش هيك؟ هلق، منشان، شي، مش هيك، يعني."},
+ "Egyptian":{name:"Egyptian Arabic",prompt:"إيه ده؟ والله ما أعرف، عايز أشوف. كده أحسن، حلو أوي. يلا خلاص، ليه كده؟ دلوقتي، عشان، إزيك، مش كده، يعني إيه."},
+ "Fusha (MSA)":{name:"Modern Standard Arabic (Fusha)",prompt:"بسم الله الرحمن الرحيم. الحمد لله رب العالمين، والصلاة والسلام على رسول الله. قال الله تعالى في كتابه الكريم، أما بعد، فإن هذا الموضوع مهم."}
+};
+$("#dialect").innerHTML=Object.keys(DIALECTS).map(k=>'<option>'+k+'</option>').join("");
 
 // ---------- settings ----------
-$("#key").value=store.get("key","");
-$("#llm").value=store.get("llm","openai/gpt-oss-120b");
-$("#asr").value=store.get("asr","whisper-large-v3");
-const syncSetup=()=>{$("#setupCard").hidden=!!$("#key").value.trim()&&store.get("key","")===$("#key").value.trim(); canGo()};
-$("#key").addEventListener("change",()=>{store.set("key",$("#key").value.trim());syncSetup()});
-$("#key").addEventListener("input",canGo);
-$("#llm").addEventListener("change",()=>store.set("llm",$("#llm").value.trim()));
-$("#helper").value=store.get("helper","");$("#hkey").value=store.get("hkey","");
+const SAVED={key:"",ekey:"",ckey:"",cmodel:"claude-sonnet-5-6",llm:"openai/gpt-oss-120b",asr:"whisper-large-v3",helper:"https://scribear-helper.onrender.com",hkey:"",dialect:"Gulf / Saudi"};
+for(const k in SAVED){const v=store.get(k,SAVED[k])||SAVED[k];if($("#"+k))$("#"+k).value=(k==="dialect"&&!DIALECTS[v])?SAVED.dialect:v;
+  $("#"+k)&&["input","change"].forEach(ev=>$("#"+k).addEventListener(ev,()=>{store.set(k,$("#"+k).value.trim());if(k==="key"){ev==="change"?syncSetup():canGo()}if(k==="helper"||k==="ekey"||k==="ckey")linkInfo()}))}
 const helperUrl=()=>$("#helper").value.trim().replace(/\/+$/,"");
-$("#helper").addEventListener("change",()=>{store.set("helper",helperUrl());linkInfo()});
-$("#hkey").addEventListener("change",()=>store.set("hkey",$("#hkey").value.trim()));
-$("#asr").addEventListener("change",()=>store.set("asr",$("#asr").value));
-$("#forget").onclick=()=>{store.set("key","");$("#key").value="";$("#setupCard").hidden=false;canGo()};
 const linkVal=()=>$("#link").value.trim();
-function canGo(){$("#go").disabled=busy||!(file||linkVal())||!$("#key").value.trim()}
+const syncSetup=()=>{$("#setupCard").hidden=!!$("#key").value.trim()&&store.get("key","")===$("#key").value.trim();canGo()};
+$("#key").addEventListener("input",canGo);
+$("#forget").onclick=()=>{store.set("key","");$("#key").value="";$("#setupCard").hidden=false;canGo()};
+const ekeyVal=()=>$("#ekey").value.trim();
+function canGo(){$("#go").disabled=busy||!(file||linkVal())||!($("#key").value.trim()||(ekeyVal()&&$("#ckey").value.trim()));$("#fixGo").disabled=busy||!srtFile}
 const SOCIAL=/(^|\.)(youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|fb\.watch|x\.com|twitter\.com|snapchat\.com)$/i;
 function linkInfo(){
-  const v=linkVal();$("#clearLink").hidden=!v;
-  let note="",warn=false;
-  if(v){
-    let u=null;try{u=new URL(v)}catch(e){}
+  const v=linkVal();$("#clearLink").hidden=!v;let note="",warn=false;
+  if(v){let u=null;try{u=new URL(v)}catch(e){}
     if(!u||!/^https?:$/.test(u.protocol)){note="That doesn't look like a web link. It should start with https://";warn=true}
-    else if(SOCIAL.test(u.hostname)&&!helperUrl()){note="YouTube, TikTok, Instagram and X links need the link helper. Add its address and key in Settings.";warn=true}
-    else if(file){note="The link will be used instead of the chosen file."}
-  }
-  $("#linkNote").hidden=!note;$("#linkNote").textContent=note;$("#linkNote").classList.toggle("warn",warn);
-  canGo();
+    else if(SOCIAL.test(u.hostname)&&!helperUrl()&&!ekeyVal()){note="YouTube, TikTok, Instagram and X links need the link helper. Add its address and key in Settings.";warn=true}
+    else if(file){note="The link will be used instead of the chosen file."}}
+  $("#linkNote").hidden=!note;$("#linkNote").textContent=note;$("#linkNote").classList.toggle("warn",warn);canGo();
 }
 $("#link").addEventListener("input",linkInfo);
 $("#clearLink").onclick=()=>{$("#link").value="";linkInfo()};
@@ -199,6 +233,7 @@ $("#file").onchange=e=>{file=e.target.files[0]||null;linkInfo();
   $("#dropTxt").textContent=file?file.name:"＋ Choose audio or video";
   $("#dropSub").textContent=file?(file.size/1048576).toFixed(1)+" MB · tap to change":"mp3, m4a, wav, mp4, mov, voice memos…";
   $("#dropLbl").classList.toggle("has",!!file);canGo()};
+$("#srtFile").onchange=e=>{srtFile=e.target.files[0]||null;$("#srtLbl").textContent=srtFile?srtFile.name:"Choose .srt / .vtt";$("#srtLbl").classList.toggle("has",!!srtFile);canGo()};
 syncSetup();
 
 // ---------- helpers ----------
@@ -271,76 +306,211 @@ async function groq(path,opts,label){
   }
   throw new Error("Groq kept refusing the request. Try again in a few minutes.");
 }
-function audioForm(part,model,ctx){
+
+// ---------- step 1-2: Whisper with word timings, Arabic forced, dialect prompt ----------
+function audioForm(part,model,prompt){
   const fd=new FormData();
   if(part.url)fd.append("url",part.url);else fd.append("file",part.blob,part.name);
-  fd.append("model",model);fd.append("response_format","verbose_json");fd.append("temperature","0");
-  if(ctx)fd.append("prompt",ctx.slice(0,200));
+  fd.append("model",model);fd.append("language","ar");fd.append("temperature","0");
+  fd.append("response_format","verbose_json");
+  fd.append("timestamp_granularities[]","word");fd.append("timestamp_granularities[]","segment");
+  if(prompt)fd.append("prompt",prompt);
   return fd;
 }
-async function transcribe(part,ctx,label){
-  const fd=audioForm(part,$("#asr").value,ctx);fd.append("language","ar");
-  return groq("/audio/transcriptions",{method:"POST",body:fd},label);
+function whisperPrompt(){
+  const ctx=$("#ctx").value.trim(), p=DIALECTS[$("#dialect").value].prompt;
+  return (ctx?ctx.slice(0,120)+". ":"")+p;
 }
-// Whisper's built-in translation, used only if the text models fail
-async function whisperTranslate(parts,segs,label){
-  const en=[];
+async function transcribeParts(parts){
+  const words=[];
   for(let i=0;i<parts.length;i++){
-    setStatus(label+" · part "+(i+1)+" of "+parts.length,66+34*i/parts.length);
-    const j=await groq("/audio/translations",{method:"POST",body:audioForm(parts[i],"whisper-large-v3","")},label);
-    for(const s of (j.segments||[]))en.push({start:s.start+parts[i].start,end:s.end+parts[i].start,text:(s.text||"").trim()});
+    const label="Transcribing part "+(i+1)+" of "+parts.length;
+    setStatus(label+"…",5+45*i/parts.length);
+    let j;
+    try{j=await groq("/audio/transcriptions",{method:"POST",body:audioForm(parts[i],$("#asr").value,whisperPrompt())},label)}
+    catch(e){if(parts[i].url)throw new Error("Groq couldn't fetch that link. It must be a public, direct audio/video file under 25 MB. Details: "+e.message);throw e}
+    const off=parts[i].start;
+    if(j.words&&j.words.length)for(const w of j.words)words.push({word:(w.word||"").trim(),start:w.start+off,end:w.end+off});
+    else words.push(...wordsFromSegments((j.segments||[]).map(s=>({start:s.start+off,end:s.end+off,text:s.text}))));
   }
-  segs.forEach(s=>s.en="");
-  for(const e of en){
-    if(!e.text)continue;
-    const mid=(e.start+e.end)/2;let best=null,bd=1e9;
-    for(const s of segs){if(mid>=s.start&&mid<=s.end){best=s;break}const d=Math.min(Math.abs(mid-s.start),Math.abs(mid-s.end));if(d<bd){bd=d;best=s}}
-    if(best)best.en=(best.en+" "+e.text).trim();
-  }
+  return words;
 }
-function parseList(text,n){
-  text=(text||"").replace(/<think>[\s\S]*?<\/think>/g,"").trim();
-  const tries=[];
-  const a=text.indexOf("{"),b=text.lastIndexOf("}");if(a>=0&&b>a)tries.push(text.slice(a,b+1));
-  const c=text.indexOf("["),d=text.lastIndexOf("]");if(c>=0&&d>c)tries.push(text.slice(c,d+1));
-  for(const t of tries){
-    try{let v=JSON.parse(t);
-      if(!Array.isArray(v)&&v&&typeof v==="object")v=Object.values(v).find(Array.isArray)||null;
-      if(Array.isArray(v)&&v.length)return v.map(x=>typeof x==="string"?x:(x&&(x.en||x.text||x.translation))||String(x));
-    }catch(e){}
-  }
-  const lines=[];for(const m of text.matchAll(/^\s*(\d+)[.)]\s*(.+)$/gm))lines[+m[1]-1]=m[2].trim();
-  return lines.filter(x=>x!=null).length>=Math.ceil(n/2)?Array.from({length:n},(_,i)=>lines[i]||""):null;
-}
-let goodModel=null;
-async function translate(lines,ctx,onProg){
-  const pref=$("#llm").value.trim();
-  const models=[...new Set([goodModel,pref,"openai/gpt-oss-120b","llama-3.3-70b-versatile","qwen/qwen3-32b","llama-3.1-8b-instant"].filter(Boolean))];
-  const sys="You translate Arabic speech transcripts into English subtitles. Lines come from automatic speech recognition and may contain small errors; translate the intended meaning. "+
-    "Write natural, accurate English. For Quranic verses give a faithful standard-style rendering. Keep honorifics such as (peace be upon him). "+
-    "Reply with ONLY a JSON object {\"t\":[...]} holding exactly one English string per input line, same order. No other text."+(ctx?" Context: "+ctx:"");
-  const out=[],B=25;let lastErr="";
-  for(let i=0;i<lines.length;i+=B){
-    const chunk=lines.slice(i,i+B), prev=lines.slice(Math.max(0,i-4),i);
-    const user=(prev.length?"Earlier lines for context only (do not translate):\n"+prev.join("\n")+"\n\n":"")+
-      "Translate these "+chunk.length+" lines:\n"+chunk.map((t,j)=>(j+1)+". "+t).join("\n");
-    let res=null;
-    for(const model of models){
-      for(let a=0;a<2&&!res;a++){
-        try{
-          const j=await groq("/chat/completions",{method:"POST",headers:{"Content-Type":"application/json"},
-            body:JSON.stringify({model,temperature:.2,max_tokens:6000,messages:[{role:"system",content:sys},{role:"user",content:user}]})},"Translating");
-          res=parseList(j.choices?.[0]?.message?.content,chunk.length);
-          if(!res)lastErr=model+" gave an unreadable reply";
-        }catch(e){lastErr=model+": "+e.message;if(/API key/.test(e.message))throw e;if(/not found|decommission|does not exist|model_not/i.test(e.message))break}
-      }
-      if(res){goodModel=model;break}
-    }
-    if(!res){const err=new Error(lastErr||"translation failed");err.translateFail=true;throw err}
-    res=res.concat(Array(chunk.length).fill("")).slice(0,chunk.length);
-    out.push(...res);onProg(Math.min(i+B,lines.length),lines.length);
-  }
+function wordsFromSegments(segs){
+  const out=[];
+  for(const s of segs){const toks=(s.text||"").split(/\s+/).filter(Boolean);if(!toks.length)continue;
+    const total=toks.reduce((a,t)=>a+t.length+1,0),span=Math.max(.01,s.end-s.start);let pos=0;
+    for(const t of toks){const a=s.start+span*pos/total;pos+=t.length+1;out.push({word:t,start:a,end:s.start+span*pos/total})}}
   return out;
+}
+
+// ---------- subtitle lines from word timings: pauses, ≤42 chars, 1–7 s ----------
+const MAX_CHARS=42,MAX_DUR=7,MIN_DUR=1,PAUSE=.55,SOFT_PAUSE=.3,LINGER=.35;
+const WEAK=/^(إذا|اذا|أن|ان|إن|لكن|لأن|في|من|عن|على|إلى|الى|أو|او|ثم|ليس|لا|ما|لم|لن|حتى|هو|هي|اللي|الذي|التي|بأي|أي|وأن|وإن|وهذا|هذا)$/;
+function buildLines(words){
+  words=words.filter(w=>(w.word||"").trim());
+  const lines=[];let cur=[];
+  const text=ws=>ws.map(w=>w.word.trim()).join(" ");
+  const flush=()=>{if(cur.length){lines.push({start:cur[0].start,end:cur[cur.length-1].end,ar:text(cur)});cur=[]}};
+  // too long: cut at the best spot (comma, pause, not after a joining word) instead of mid-phrase
+  const cut=()=>{
+    let best=-1,score=-9;
+    for(let i=1;i<=cur.length;i++){
+      const left=text(cur.slice(0,i)).length;if(left<12)continue;
+      const prev=cur[i-1].word.trim(),gap=i<cur.length?cur[i].start-cur[i-1].end:0;
+      const s=(/[،,:؛]$/.test(prev)?1:0)+Math.min(gap,1)+left/100-(WEAK.test(prev)?.8:0);
+      if(s>score){score=s;best=i}
+    }
+    if(best<0){flush();return}
+    const rest=cur.slice(best);cur=cur.slice(0,best);flush();cur=rest;
+  };
+  for(const w of words){
+    if(cur.length){
+      const last=cur[cur.length-1],gap=w.start-last.end;
+      if(gap>=PAUSE||/[.؟?!]$/.test(last.word.trim()))flush();
+      else if((text(cur)+" "+w.word.trim()).length>MAX_CHARS||w.end-cur[0].start>MAX_DUR)cut();
+    }
+    cur.push(w);
+  }
+  flush();
+  const merged=[];
+  for(const ln of lines){
+    const prev=merged[merged.length-1];
+    if(prev){
+      const short=(ln.end-ln.start<MIN_DUR)||(prev.end-prev.start<MIN_DUR);
+      const fits=prev.ar.length+1+ln.ar.length<=MAX_CHARS&&ln.end-prev.start<=MAX_DUR&&ln.start-prev.end<1;
+      if(short&&fits){prev.ar+=" "+ln.ar;prev.end=ln.end;continue}
+    }
+    merged.push({...ln});
+  }
+  merged.forEach((ln,i)=>{const nxt=i+1<merged.length?merged[i+1].start-.05:Infinity;
+    ln.end=Math.max(ln.end,Math.min(Math.max(ln.end+LINGER,ln.start+MIN_DUR),nxt))});
+  return merged;
+}
+// a "correction" that adds/drops a negation or rewrites most of a line is not a correction: keep the original
+const normAr=s=>s.replace(/[\u064B-\u0652\u0640]/g,"").replace(/[أإآ]/g,"ا").replace(/ة/g,"ه").replace(/ى/g,"ي").replace(/[^\u0621-\u064Aa-zA-Z0-9\s]/g," ").split(/\s+/).filter(Boolean);
+const NEG=new Set(["لا","ما","لم","لن","ليس","مو","مب","موب","مش","ولا","وما","غير"]);
+function safeFix(raw,fix){
+  if(!fix)return raw;
+  const a=normAr(raw),b=normAr(fix.replace(/\[غير واضح\]/g," ")),neg=x=>x.filter(w=>NEG.has(w)).map(w=>w.replace(/^و(?=لا|ما)/,"")).sort().join();
+  if(neg(a)!==neg(b))return raw;
+  const setB=new Set(b),kept=a.filter(w=>setB.has(w)).length;
+  if(a.length>=4&&kept/a.length<.5)return raw;
+  if(b.length>a.length+2)return raw;
+  return fix;
+}
+
+// ---------- read an existing SRT/VTT ----------
+const ARx=/[؀-ۿ]/;
+function parseSrt(text){
+  text=text.replace(/^﻿/,"").replace(/\r\n?/g,"\n");
+  const cues=[],T=/(\d+):(\d{2}):(\d{2})[,.](\d{1,3})/g,sec=m=>+m[1]*3600+ +m[2]*60+ +m[3]+ +m[4].padEnd(3,"0")/1000;
+  for(const block of text.trim().split(/\n\s*\n/)){
+    const rows=block.split("\n").filter(r=>r.trim());const i=rows.findIndex(r=>r.includes("-->"));if(i<0)continue;
+    const t=[...rows[i].matchAll(T)];if(t.length<2)continue;
+    const body=rows.slice(i+1).map(r=>r.replace(/<[^>]+>/g,"").trim());
+    cues.push({start:sec(t[0]),end:sec(t[1]),ar:body.filter(r=>ARx.test(r)).join(" "),en:body.filter(r=>r&&!ARx.test(r)).join(" ")});
+  }
+  return cues;
+}
+
+// ---------- steps 3-4: whole-transcript clean-up and translation ----------
+const CLEAN_SYSTEM=d=>`You are an expert transcriber of spoken ${d}.
+You will get an automatic speech-recognition (ASR) transcript of one recording, as numbered subtitle lines.
+ASR on dialect speech makes typical mistakes: similar-sounding wrong words, broken spelling
+(e.g. "قلت الادب" or "لدب" for "قلة الأدب"), loanwords and brand names written oddly
+(e.g. "تميل" where the speaker said "التيك" / TikTok), and words split across lines.
+
+Correct every line to what the speaker most likely actually said, using the whole conversation
+as context and your knowledge of ${d}.
+Rules:
+- Return exactly the same line numbers, one output line per input line. Never merge, split, drop or reorder lines.
+- Keep the speaker's dialect wording. Do not rewrite dialect into Fusha.
+- Fix spelling normally (hamza, taa marbuta, alif maqsura).
+- If part of a line is genuinely impossible to make out, write [غير واضح] for that part. Do not guess.
+- Do not add words that were not said, and do not add explanations.
+Reply with JSON only: {"lines":[{"n":1,"ar":"..."}, ...]}`;
+const TRANSLATE_SYSTEM=d=>`You translate ${d} speech into natural spoken English subtitles.
+You will get the whole transcript of one recording as numbered lines. Read all of it first: it is one
+conversation, so use the context to understand who is speaking about what.
+Rules:
+- Translate the meaning, the way a native English speaker would say it, not word for word.
+- Slang and idioms become a natural English equivalent. Examples of what to get right:
+  "المرة طيبة" = "she's a nice woman" (not "the bitter is good"); "موثّقة" about an account = "verified";
+  "نجمة" about an account = "badge"; "ساعة" given as a gift = "watch" (not "hour"); "وش/ايش" = "what".
+- Keep names, places and brand names (TikTok, Snapchat...) as they are normally written in English.
+- Accuracy comes first. Keep every negation (لا، ما، لم، ليس), condition (إذا، بشرط) and ruling exactly as said:
+  never turn "not allowed" into "allowed" or the reverse. Do not add or guess anything the speaker did not say.
+- Keep Islamic terms the way English-speaking Muslims say them (Duha, wudu, Rawatib, Allah). "ومن باب أولى" = "all the more so".
+- If a sentence carries on into the next line, do not end the line with a full stop.
+- Exactly one English line per Arabic line, same numbers. Never merge or split lines; if a sentence runs
+  across lines, split your English at the same point so each line matches its Arabic.
+- Keep each line short, like a subtitle. No notes or explanations.
+- "[غير واضح]" becomes "[inaudible]".
+Reply with JSON only: {"lines":[{"n":1,"en":"..."}, ...]}`;
+
+function parseJsonLines(raw,key,count){
+  raw=(raw||"").replace(/<think>[\s\S]*?<\/think>/g,"").replace(/```(?:json)?/g,"");
+  const a=raw.indexOf("{"),b=raw.lastIndexOf("}"),got={};
+  if(a>=0&&b>a){try{for(const it of (JSON.parse(raw.slice(a,b+1)).lines||[])){const n=+it.n;if(n>=1&&n<=count&&typeof it[key]==="string")got[n]=it[key].trim()}}catch(e){}}
+  return got;
+}
+// Claude straight from the browser (key stays on this device)
+async function askClaude(system,transcript,task){
+  for(let attempt=0;attempt<5;attempt++){
+    let r;
+    try{r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":$("#ckey").value.trim(),
+      "anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
+      body:JSON.stringify({model:$("#cmodel").value.trim()||"claude-sonnet-5-6",max_tokens:16000,
+        system:[{type:"text",text:system},{type:"text",text:"Full transcript:\n"+transcript,cache_control:{type:"ephemeral"}}],
+        messages:[{role:"user",content:task}]})})}
+    catch(e){await sleep(2000);continue}
+    if(r.ok){const j=await r.json();return (j.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("")}
+    let msg="";try{msg=(await r.json()).error?.message||""}catch(e){}
+    if(r.status===401)throw new Error("Claude rejected the API key. Check it in Settings.");
+    if(r.status===400||r.status===404)throw new Error("Claude error: "+msg);
+    const wait=(parseFloat(r.headers.get("retry-after"))||5*(attempt+1));
+    for(let s=Math.ceil(wait);s>0;s--){setStatus("Claude is busy, retrying in "+s+"s");await sleep(1000)}
+  }
+  throw new Error("Claude kept refusing the request. Try again in a few minutes.");
+}
+// free fallback: Groq-hosted model with the same instructions
+async function askGroq(system,transcript,task){
+  const j=await groq("/chat/completions",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({model:$("#llm").value.trim()||"openai/gpt-oss-120b",...(/gpt-oss/.test($("#llm").value.trim()||"gpt-oss")?{reasoning_effort:"medium"}:{}),temperature:.2,max_tokens:Math.max(1500,Math.min(6000,7600-Math.ceil((system.length/3.5+transcript.length/1.8)))),
+      messages:[{role:"system",content:system+"\n\nFull transcript:\n"+transcript},{role:"user",content:task}]})},"Working");
+  return j.choices?.[0]?.message?.content||"";
+}
+async function runPass(ask,system,lines,srcKey,outKey,label,extra,p0,p1,chunk){
+  // Claude reads the whole transcript at once. Groq's free tier allows 8,000 tokens a minute, so it gets
+  // the lines being worked on plus the ones around them.
+  const small=ask===askGroq;
+  const view=(a,b)=>{const from=small?Math.max(1,a-8):1,to=small?Math.min(lines.length,b+4):lines.length;
+    const x=lines.slice(from-1,to).map((l,i)=>(from+i)+". "+l[srcKey]).join("\n");
+    return x+(extra?"\n\n"+(small?extra.slice(0,1500):extra):"")};
+  const n=lines.length,res={};
+  for(let a=1;a<=n;a+=chunk){
+    const b=Math.min(n,a+chunk-1);
+    let task=n>chunk?`Return lines ${a} to ${b} (all ${b-a+1} of them).`:`Return all ${n} lines.`;
+    for(let attempt=0;attempt<3;attempt++){
+      setStatus(label+" "+Math.min(b,n)+" / "+n+" lines…",p0+(p1-p0)*(a-1)/n);
+      Object.assign(res,parseJsonLines(await ask(system,view(a,b),task),outKey,n));
+      const missing=[];for(let i=a;i<=b;i++)if(!(i in res))missing.push(i);
+      if(!missing.length)break;
+      task=`Return lines ${a} to ${b}. You missed: ${missing.slice(0,40).join(", ")}.`;
+    }
+  }
+  return res;
+}
+async function cleanAndTranslate(lines,reference,skipClean){
+  const useClaude=!!$("#ckey").value.trim(), ask=useClaude?askClaude:askGroq, chunk=useClaude?150:30;
+  const d=DIALECTS[$("#dialect").value].name, ctx=$("#ctx").value.trim();
+  let extra=ctx?"About this recording: "+ctx:"";
+  if(reference)extra+="\n\nAn older, less accurate transcript of the same audio, for reference only (its line numbers do not match):\n"+reference;
+  const fixed=skipClean?{}:await runPass(ask,CLEAN_SYSTEM(d),lines,"ar","ar","Correcting Arabic",extra,50,75,chunk);
+  lines.forEach((l,i)=>{l.raw=l.ar;l.ar=safeFix(l.ar,fixed[i+1])});
+  const en=await runPass(ask,TRANSLATE_SYSTEM(d),lines,"ar","en","Translating",ctx?"About this recording: "+ctx:"",75,100,chunk);
+  lines.forEach((l,i)=>l.en=en[i+1]||"");
+  return useClaude?"Claude ("+($("#cmodel").value.trim()||"claude-sonnet-5-6")+")":"Groq "+($("#llm").value.trim()||"openai/gpt-oss-120b")+" (add a Claude key for better dialect)";
 }
 
 // ---------- get audio parts from a file or a link ----------
@@ -398,68 +568,142 @@ async function partsFromLink(url){
   return {name:decodeURIComponent(u.pathname.split("/").pop()||u.hostname),parts:[{start:0,url}]};
 }
 
+
 // ---------- main ----------
-$("#go").onclick=async()=>{
-  if(busy)return;
+// ElevenLabs Scribe: strongest on dialect, takes big files whole and fetches YouTube links itself
+async function scribe(src,label){
+  for(let attempt=0;attempt<8;attempt++){
+    const fd=new FormData();
+    fd.append("model_id","scribe_v2");fd.append("language_code","ar");fd.append("timestamps_granularity","word");fd.append("tag_audio_events","false");
+    if(src.url)fd.append("source_url",src.url);else fd.append("file",src.blob,src.name||"audio.mp3");
+    let r;
+    try{r=await fetch("https://api.elevenlabs.io/v1/speech-to-text",{method:"POST",headers:{"xi-api-key":ekeyVal()},body:fd})}
+    catch(e){throw new Error("Couldn't reach ElevenLabs. Check your connection and try again.")}
+    if(r.ok){const j=await r.json();
+      return (j.words||[]).filter(w=>w.type==="word"&&w.start!=null).map(w=>({word:(w.text||"").trim(),start:w.start,end:w.end}))}
+    let msg="";try{const d=(await r.json()).detail;msg=typeof d==="string"?d:(d&&d.message)||""}catch(e){}
+    if(r.status===401||r.status===403){const e=new Error("ElevenLabs rejected the key or it has no credit left. "+msg);e.fatal=true;throw e}
+    if((r.status===429||r.status>=500)&&attempt<4){for(let s=8*(attempt+1);s>0;s--){setStatus(label+" · ElevenLabs is busy, retrying in "+s+"s");await sleep(1000)}continue}
+    // YouTube refuses these fetches at random; the same link usually works a few tries later
+    if(src.url&&r.status===400&&/download/i.test(msg)){
+      if(attempt<7){setStatus(label+" · YouTube said no, trying again ("+(attempt+2)+" of 8)");await sleep(2500);continue}
+      throw new Error("ElevenLabs couldn't download that link after 8 tries. Try again in a minute, or download the video and choose the file.");
+    }
+    throw new Error("ElevenLabs error "+r.status+": "+(msg||"unknown"));
+  }
+}
+function linkName(link){try{const u=new URL(link),id=u.searchParams.get("v")||u.pathname.split("/").filter(Boolean).pop()||"";return (u.hostname.replace(/^www\./,"")+" "+id).trim()}catch(e){return "link"}}
+async function scribeAudio(){
+  const link=linkVal(),label="Transcribing with ElevenLabs";
+  setStatus(label+"… (can take a minute)",10);
+  if(!link)return {name:file.name,words:await scribe({blob:file,name:file.name},label)};
+  try{return {name:linkName(link),words:await scribe({url:link},label)}}
+  catch(e){
+    if(e.fatal||!helperUrl()||!$("#hkey").value.trim())throw e;
+    const r=await viaHelper(link),words=[];
+    for(const p of r.parts)for(const w of await scribe(p,label))words.push({word:w.word,start:w.start+p.start,end:w.end+p.start});
+    return {name:r.name,words};
+  }
+}
+async function getWords(){
+  if(ekeyVal())return scribeAudio();
+  const a=await getAudioParts();return {name:a.name,words:await transcribeParts(a.parts)};
+}
+async function getAudioParts(){
   const link=linkVal();
-  if(!file&&!link)return;
+  if(link){const r=await partsFromLink(link);return r}
+  if(file){setStatus("Reading file…",2);return {name:file.name,parts:await partsFromFile(file)}}
+  return null;
+}
+async function runJob(fixing){
+  if(busy)return;
   store.set("key",$("#key").value.trim());syncSetup();
   busy=true;canGo();
-  const ctx=$("#ctx").value.trim();
   try{
-    let parts,name;
-    if(link){const r=await partsFromLink(link);parts=r.parts;name=r.name}
-    else{setStatus("Reading file…",2);parts=await partsFromFile(file);name=file.name}
-    const segs=[];
-    for(let i=0;i<parts.length;i++){
-      const label="Transcribing part "+(i+1)+" of "+parts.length;
-      setStatus(label+"…",5+60*i/parts.length);
-      let j;
-      try{j=await transcribe(parts[i],ctx,label)}
-      catch(e){if(parts[i].url)throw new Error("Groq couldn't fetch that link. It must be a public, direct audio/video file under 25 MB. Details: "+e.message);throw e}
-      const ss=j.segments&&j.segments.length?j.segments:[{start:0,end:j.duration||0,text:j.text||""}];
-      for(const s of ss){const t=(s.text||"").trim();if(t)segs.push({start:s.start+parts[i].start,end:s.end+parts[i].start,ar:t,en:""})}
+    let lines,name,reference=null,usedAudio=false;
+    if(fixing){
+      const old=parseSrt(await srtFile.text());
+      if(!old.length)throw new Error("Couldn't read any subtitles from that file.");
+      name=srtFile.name.replace(/\.(ar-en|ar|en)?\.?(srt|vtt)$/i,"")+".fixed";
+      const audio=(file||linkVal())&&($("#key").value.trim()||ekeyVal())?await getWords():null;
+      if(audio){
+        lines=buildLines(audio.words);usedAudio=true;
+        reference=old.map(c=>c.ar).filter(Boolean).join("\n");
+      }else{
+        lines=old.filter(c=>c.ar.trim()).map(c=>({start:c.start,end:c.end,ar:c.ar}));
+        if(!lines.length)throw new Error("That file has no Arabic text to fix.");
+      }
+      if(!$("#ckey").value.trim()&&!$("#key").value.trim())throw new Error("Add a Claude key (Settings) or a Groq key to fix subtitles.");
+    }else{
+      const audio=await getWords();name=audio.name;usedAudio=true;
+      lines=buildLines(audio.words);
     }
-    if(!segs.length)throw new Error("No speech was found in that audio.");
-    let note="";
-    setStatus("Translating…",66);
-    try{
-      const en=await translate(segs.map(s=>s.ar),ctx,(d,n)=>setStatus("Translating "+d+" / "+n+" lines",66+34*d/n));
-      segs.forEach((s,i)=>s.en=(en[i]||"").trim());
-    }catch(e){
-      if(!e.translateFail)throw e;
-      note=" · used Whisper's translation ("+e.message+")";
-      await whisperTranslate(parts,segs,"Translating with Whisper");
-    }
-    cur={id:Date.now(),name,segs,when:new Date().toISOString()};
+    if(!lines.length)throw new Error("No speech was found in that audio.");
+    const engine=await cleanAndTranslate(lines,reference,usedAudio&&!!ekeyVal()&&!$("#ckey").value.trim())+(usedAudio?" · Transcribed by "+(ekeyVal()?"ElevenLabs Scribe v2":$("#asr").value):"");
+    cur={id:Date.now(),name,segs:lines,engine,when:new Date().toISOString()};
     saveHist(cur);show(cur);
-    const missing=segs.filter(s=>!s.en).length;
-    setStatus("Done · "+segs.length+" lines · "+shortTs(segs[segs.length-1].end)+note+(missing?" · "+missing+" lines without English":""),100);
+    const fixedCount=lines.filter(l=>l.raw&&l.raw!==l.ar).length;
+    setStatus("Done · "+lines.length+" lines · "+fixedCount+" corrected · "+shortTs(lines[lines.length-1].end),100);
   }catch(e){setStatus(e.message||String(e),null,true)}
   finally{busy=false;canGo()}
-};
+}
+$("#go").onclick=()=>runJob(false);
+$("#fixGo").onclick=()=>runJob(true);
 
-// ---------- display & export ----------
+// ---------- display ----------
 function render(){
   if(!cur)return;
-  $("#reader").innerHTML=cur.segs.map(s=>'<div class="seg"><time>'+shortTs(s.start)+'</time>'+
+  $("#engine").textContent=cur.engine?"Clean-up & translation: "+cur.engine:"";
+  const segs=view==="diff"?cur.segs.filter(s=>s.raw&&s.raw!==s.ar):cur.segs;
+  $("#reader").innerHTML=(view==="diff"&&!segs.length)?'<p class="hint">No corrections were needed.</p>':
+    segs.map(s=>'<div class="seg"><time>'+shortTs(s.start)+' – '+shortTs(s.end)+'</time>'+
+    (view==="diff"?'<div class="raw" lang="ar">'+esc(s.raw)+'</div>':'')+
     (view!=="en"?'<div class="ar" lang="ar">'+esc(s.ar)+'</div>':'')+
     (view!=="ar"?'<div class="en">'+esc(s.en)+'</div>':'')+'</div>').join("");
 }
 function show(job){cur=job;$("#result").hidden=false;render();$("#result").scrollIntoView({behavior:"smooth",block:"start"})}
 document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{view=b.dataset.v;
   document.querySelectorAll(".tabs button").forEach(x=>x.setAttribute("aria-selected",x===b));render()});
-function srt(key){let n=0;return cur.segs.map(s=>{const t=(key==="bi"?(s.ar+"\n"+s.en):s[key]).trim();if(!t)return"";n++;
-  return n+"\n"+ts(s.start)+" --> "+ts(s.end)+"\n"+t+"\n"}).filter(Boolean).join("\n")}
+
+// ---------- exports ----------
+function wrapEn(s,w=MAX_CHARS){const out=[];let line="";for(const word of (s||"").split(/\s+/).filter(Boolean)){
+  if(line&&(line+" "+word).length>w){out.push(line);line=word}else line=line?line+" "+word:word}if(line)out.push(line);return out.slice(0,3).join("\n")}
+function cueText(c,mode){if(mode==="ar")return c.ar.trim();if(mode==="en")return wrapEn(c.en);return [c.ar.trim(),wrapEn(c.en)].filter(Boolean).join("\n")}
+function toSrt(mode){let n=0;return cur.segs.map(c=>{const t=cueText(c,mode);if(!t)return"";n++;return n+"\n"+ts(c.start)+" --> "+ts(c.end)+"\n"+t+"\n"}).filter(Boolean).join("\n")}
+function toVtt(){return "WEBVTT\n\n"+cur.segs.map(c=>ts(c.start,".")+" --> "+ts(c.end,".")+"\n"+cueText(c,"both")+"\n").join("\n")}
+function toTxt(){return cur.segs.map(c=>"["+shortTs(c.start)+"] "+c.ar+"\n          "+c.en).join("\n")+"\n"}
+const xml=s=>(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+async function toDocx(title){
+  if(!window.JSZip)throw new Error("Word export needs an internet connection to load. Try again.");
+  const cell=(t,{rtl=false,small=false,bold=false}={})=>'<w:tc><w:p>'+(rtl?'<w:pPr><w:bidi/><w:jc w:val="right"/></w:pPr>':'')+
+    '<w:r><w:rPr>'+(bold?'<w:b/>':'')+(rtl?'<w:rtl/><w:sz w:val="26"/><w:szCs w:val="26"/>':'')+(small?'<w:color w:val="808080"/><w:sz w:val="16"/>':'')+
+    '</w:rPr><w:t xml:space="preserve">'+xml(t)+'</w:t></w:r></w:p></w:tc>';
+  const rows=['<w:tr>'+cell("Time",{bold:true})+cell("Arabic",{bold:true})+cell("English",{bold:true})+'</w:tr>',
+    ...cur.segs.map(c=>'<w:tr>'+cell(shortTs(c.start),{small:true})+cell(c.ar,{rtl:true})+cell(c.en)+'</w:tr>')].join("");
+  const doc='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+
+    '<w:p><w:r><w:rPr><w:b/><w:sz w:val="32"/></w:rPr><w:t xml:space="preserve">'+xml(title)+'</w:t></w:r></w:p>'+
+    '<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>'+["top","left","bottom","right","insideH","insideV"].map(b=>'<w:'+b+' w:val="single" w:sz="4" w:color="C8D2CD"/>').join("")+
+    '</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="1000"/><w:gridCol w:w="4300"/><w:gridCol w:w="4300"/></w:tblGrid>'+rows+'</w:tbl>'+
+    '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1000" w:right="1000" w:bottom="1000" w:left="1000"/></w:sectPr></w:body></w:document>';
+  const z=new JSZip();
+  z.file("[Content_Types].xml",'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+  z.file("_rels/.rels",'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+  z.file("word/document.xml",doc);
+  return z.generateAsync({type:"blob",mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"});
+}
 const plain=k=>cur.segs.map(s=>s[k]).filter(Boolean).join("\n");
 document.querySelectorAll("[data-copy]").forEach(b=>b.onclick=async()=>{
-  const t=plain(b.dataset.copy), old=b.textContent;
+  const t=plain(b.dataset.copy),old=b.textContent;
   try{await navigator.clipboard.writeText(t)}catch(e){const a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();try{document.execCommand("copy")}catch(_){}a.remove()}
   b.textContent="Copied";setTimeout(()=>b.textContent=old,1500)});
-document.querySelectorAll("[data-dl]").forEach(b=>b.onclick=()=>{
-  const kind=b.dataset.dl, base=cur.name.replace(/\.[^.]+$/,"");
-  const body=kind==="en.txt"?plain("en"):srt(kind==="ar-en.srt"?"bi":kind.slice(0,2));
-  const blob=new Blob(["﻿"+body],{type:"text/plain;charset=utf-8"});
+document.querySelectorAll("[data-dl]").forEach(b=>b.onclick=async()=>{
+  const kind=b.dataset.dl,base=cur.name.replace(/\.[^.]+$/,"").replace(/\.fixed$/,"")+(cur.name.endsWith(".fixed")?".fixed":"");
+  let blob;
+  try{
+    if(kind==="docx")blob=await toDocx(cur.name);
+    else{const body=kind==="ar-en.srt"?toSrt("both"):kind==="en.srt"?toSrt("en"):kind==="ar.srt"?toSrt("ar"):kind==="ar-en.vtt"?toVtt():toTxt();
+      blob=new Blob([(kind.endsWith("vtt")?"":"﻿")+body],{type:"text/plain;charset=utf-8"})}
+  }catch(e){setStatus(e.message,null,true);return}
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=base+"."+kind;
   document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)});
 
@@ -468,9 +712,9 @@ function saveHist(job){let h=store.get("hist",[]).filter(x=>x.id!==job.id);h.uns
   while(h.length>15)h.pop();
   for(;;){try{localStorage.setItem("hist",JSON.stringify(h));break}catch(e){if(!h.pop())break}}
   drawHist()}
-function drawHist(){const h=store.get("hist",[]);$("#histCard").hidden=!h.length;
+function drawHist(){const h=store.get("hist",[]).filter(j=>j&&j.segs);$("#histCard").hidden=!h.length;
   $("#hist").innerHTML=h.map((j,i)=>'<button data-i="'+i+'"><span>'+esc(j.name)+'</span><span>'+new Date(j.when).toLocaleDateString()+'</span></button>').join("");
-  $("#hist").querySelectorAll("button").forEach(b=>b.onclick=()=>show(store.get("hist",[])[+b.dataset.i]))}
+  $("#hist").querySelectorAll("button").forEach(b=>b.onclick=()=>show(h[+b.dataset.i]))}
 drawHist();
 </script>
 </body>
