@@ -476,20 +476,24 @@ async function askClaude(system,transcript,task){
 // free fallback: Groq-hosted model with the same instructions
 async function askGroq(system,transcript,task){
   const j=await groq("/chat/completions",{method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({model:$("#llm").value.trim()||"openai/gpt-oss-120b",...(/gpt-oss/.test($("#llm").value.trim()||"gpt-oss")?{reasoning_effort:"high"}:{}),temperature:.2,max_tokens:16000,
+    body:JSON.stringify({model:$("#llm").value.trim()||"openai/gpt-oss-120b",...(/gpt-oss/.test($("#llm").value.trim()||"gpt-oss")?{reasoning_effort:"medium"}:{}),temperature:.2,max_tokens:Math.max(1500,Math.min(6000,7600-Math.ceil((system.length/3.5+transcript.length/1.8)))),
       messages:[{role:"system",content:system+"\n\nFull transcript:\n"+transcript},{role:"user",content:task}]})},"Working");
   return j.choices?.[0]?.message?.content||"";
 }
 async function runPass(ask,system,lines,srcKey,outKey,label,extra,p0,p1,chunk){
-  let transcript=lines.map((l,i)=>(i+1)+". "+l[srcKey]).join("\n");
-  if(extra)transcript+="\n\n"+extra;
+  // Claude reads the whole transcript at once. Groq's free tier allows 8,000 tokens a minute, so it gets
+  // the lines being worked on plus the ones around them.
+  const small=ask===askGroq;
+  const view=(a,b)=>{const from=small?Math.max(1,a-8):1,to=small?Math.min(lines.length,b+4):lines.length;
+    const x=lines.slice(from-1,to).map((l,i)=>(from+i)+". "+l[srcKey]).join("\n");
+    return x+(extra?"\n\n"+(small?extra.slice(0,1500):extra):"")};
   const n=lines.length,res={};
   for(let a=1;a<=n;a+=chunk){
     const b=Math.min(n,a+chunk-1);
     let task=n>chunk?`Return lines ${a} to ${b} (all ${b-a+1} of them).`:`Return all ${n} lines.`;
     for(let attempt=0;attempt<3;attempt++){
       setStatus(label+" "+Math.min(b,n)+" / "+n+" lines…",p0+(p1-p0)*(a-1)/n);
-      Object.assign(res,parseJsonLines(await ask(system,transcript,task),outKey,n));
+      Object.assign(res,parseJsonLines(await ask(system,view(a,b),task),outKey,n));
       const missing=[];for(let i=a;i<=b;i++)if(!(i in res))missing.push(i);
       if(!missing.length)break;
       task=`Return lines ${a} to ${b}. You missed: ${missing.slice(0,40).join(", ")}.`;
@@ -498,7 +502,7 @@ async function runPass(ask,system,lines,srcKey,outKey,label,extra,p0,p1,chunk){
   return res;
 }
 async function cleanAndTranslate(lines,reference,skipClean){
-  const useClaude=!!$("#ckey").value.trim(), ask=useClaude?askClaude:askGroq, chunk=useClaude?150:60;
+  const useClaude=!!$("#ckey").value.trim(), ask=useClaude?askClaude:askGroq, chunk=useClaude?150:30;
   const d=DIALECTS[$("#dialect").value].name, ctx=$("#ctx").value.trim();
   let extra=ctx?"About this recording: "+ctx:"";
   if(reference)extra+="\n\nAn older, less accurate transcript of the same audio, for reference only (its line numbers do not match):\n"+reference;
