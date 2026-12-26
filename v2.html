@@ -123,6 +123,9 @@ label.pick.has{border-color:var(--accent);border-style:solid;background:var(--ac
     </div>
     <details class="settings">
       <summary>Settings</summary>
+      <div class="field"><label for="ekey">ElevenLabs API key (best transcription)</label>
+        <input type="password" id="ekey" placeholder="sk_…" autocomplete="off" spellcheck="false"></div>
+      <p class="note">Much better on Gulf dialect than Whisper, and reads YouTube links without the link helper. Get a key at <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener">elevenlabs.io</a>. Leave empty to use Whisper on Groq.</p>
       <div class="row">
         <div class="field"><label for="ckey">Claude API key (clean-up + translation)</label>
           <input type="password" id="ckey" placeholder="sk-ant-…" autocomplete="off" spellcheck="false"></div>
@@ -131,7 +134,7 @@ label.pick.has{border-color:var(--accent);border-style:solid;background:var(--ac
       </div>
       <p class="note">Get a key at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>. Without one, the free Groq model below does the clean-up and translation (weaker on dialect).</p>
       <div class="row">
-        <div class="field"><label for="asr">Transcription</label>
+        <div class="field"><label for="asr">Whisper model (if no ElevenLabs key)</label>
           <select id="asr"><option value="whisper-large-v3">Whisper large-v3 (best)</option><option value="whisper-large-v3-turbo">Whisper large-v3 turbo (faster)</option></select></div>
         <div class="field"><label for="llm">Fallback model (Groq)</label>
           <input type="text" id="llm" value="openai/gpt-oss-120b" spellcheck="false"></div>
@@ -205,21 +208,22 @@ const DIALECTS={
 $("#dialect").innerHTML=Object.keys(DIALECTS).map(k=>'<option>'+k+'</option>').join("");
 
 // ---------- settings ----------
-const SAVED={key:"",ckey:"",cmodel:"claude-sonnet-5-6",llm:"openai/gpt-oss-120b",asr:"whisper-large-v3",helper:"https://scribear-helper.onrender.com",hkey:"",dialect:"Gulf / Saudi"};
+const SAVED={key:"",ekey:"",ckey:"",cmodel:"claude-sonnet-5-6",llm:"openai/gpt-oss-120b",asr:"whisper-large-v3",helper:"https://scribear-helper.onrender.com",hkey:"",dialect:"Gulf / Saudi"};
 for(const k in SAVED){const v=store.get(k,SAVED[k])||SAVED[k];if($("#"+k))$("#"+k).value=(k==="dialect"&&!DIALECTS[v])?SAVED.dialect:v;
-  $("#"+k)&&["input","change"].forEach(ev=>$("#"+k).addEventListener(ev,()=>{store.set(k,$("#"+k).value.trim());if(k==="key"){ev==="change"?syncSetup():canGo()}if(k==="helper")linkInfo()}))}
+  $("#"+k)&&["input","change"].forEach(ev=>$("#"+k).addEventListener(ev,()=>{store.set(k,$("#"+k).value.trim());if(k==="key"){ev==="change"?syncSetup():canGo()}if(k==="helper"||k==="ekey"||k==="ckey")linkInfo()}))}
 const helperUrl=()=>$("#helper").value.trim().replace(/\/+$/,"");
 const linkVal=()=>$("#link").value.trim();
 const syncSetup=()=>{$("#setupCard").hidden=!!$("#key").value.trim()&&store.get("key","")===$("#key").value.trim();canGo()};
 $("#key").addEventListener("input",canGo);
 $("#forget").onclick=()=>{store.set("key","");$("#key").value="";$("#setupCard").hidden=false;canGo()};
-function canGo(){$("#go").disabled=busy||!(file||linkVal())||!$("#key").value.trim();$("#fixGo").disabled=busy||!srtFile}
+const ekeyVal=()=>$("#ekey").value.trim();
+function canGo(){$("#go").disabled=busy||!(file||linkVal())||!($("#key").value.trim()||(ekeyVal()&&$("#ckey").value.trim()));$("#fixGo").disabled=busy||!srtFile}
 const SOCIAL=/(^|\.)(youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|fb\.watch|x\.com|twitter\.com|snapchat\.com)$/i;
 function linkInfo(){
   const v=linkVal();$("#clearLink").hidden=!v;let note="",warn=false;
   if(v){let u=null;try{u=new URL(v)}catch(e){}
     if(!u||!/^https?:$/.test(u.protocol)){note="That doesn't look like a web link. It should start with https://";warn=true}
-    else if(SOCIAL.test(u.hostname)&&!helperUrl()){note="YouTube, TikTok, Instagram and X links need the link helper. Add its address and key in Settings.";warn=true}
+    else if(SOCIAL.test(u.hostname)&&!helperUrl()&&!ekeyVal()){note="YouTube, TikTok, Instagram and X links need the link helper. Add its address and key in Settings.";warn=true}
     else if(file){note="The link will be used instead of the chosen file."}}
   $("#linkNote").hidden=!note;$("#linkNote").textContent=note;$("#linkNote").classList.toggle("warn",warn);canGo();
 }
@@ -533,6 +537,40 @@ async function partsFromLink(url){
 
 
 // ---------- main ----------
+// ElevenLabs Scribe: strongest on dialect, takes big files whole and fetches YouTube links itself
+async function scribe(src,label){
+  for(let attempt=0;attempt<4;attempt++){
+    const fd=new FormData();
+    fd.append("model_id","scribe_v2");fd.append("language_code","ar");fd.append("timestamps_granularity","word");fd.append("tag_audio_events","false");
+    if(src.url)fd.append("source_url",src.url);else fd.append("file",src.blob,src.name||"audio.mp3");
+    let r;
+    try{r=await fetch("https://api.elevenlabs.io/v1/speech-to-text",{method:"POST",headers:{"xi-api-key":ekeyVal()},body:fd})}
+    catch(e){throw new Error("Couldn't reach ElevenLabs. Check your connection and try again.")}
+    if(r.ok){const j=await r.json();
+      return (j.words||[]).filter(w=>w.type==="word"&&w.start!=null).map(w=>({word:(w.text||"").trim(),start:w.start,end:w.end}))}
+    let msg="";try{const d=(await r.json()).detail;msg=typeof d==="string"?d:(d&&d.message)||""}catch(e){}
+    if(r.status===401||r.status===403){const e=new Error("ElevenLabs rejected the key or it has no credit left. "+msg);e.fatal=true;throw e}
+    if((r.status===429||r.status>=500)&&attempt<3){for(let s=8*(attempt+1);s>0;s--){setStatus(label+" · ElevenLabs is busy, retrying in "+s+"s");await sleep(1000)}continue}
+    throw new Error("ElevenLabs error "+r.status+": "+(msg||"unknown"));
+  }
+}
+function linkName(link){try{const u=new URL(link),id=u.searchParams.get("v")||u.pathname.split("/").filter(Boolean).pop()||"";return (u.hostname.replace(/^www\./,"")+" "+id).trim()}catch(e){return "link"}}
+async function scribeAudio(){
+  const link=linkVal(),label="Transcribing with ElevenLabs";
+  setStatus(label+"… (can take a minute)",10);
+  if(!link)return {name:file.name,words:await scribe({blob:file,name:file.name},label)};
+  try{return {name:linkName(link),words:await scribe({url:link},label)}}
+  catch(e){
+    if(e.fatal||!helperUrl()||!$("#hkey").value.trim())throw e;
+    const r=await viaHelper(link),words=[];
+    for(const p of r.parts)for(const w of await scribe(p,label))words.push({word:w.word,start:w.start+p.start,end:w.end+p.start});
+    return {name:r.name,words};
+  }
+}
+async function getWords(){
+  if(ekeyVal())return scribeAudio();
+  const a=await getAudioParts();return {name:a.name,words:await transcribeParts(a.parts)};
+}
 async function getAudioParts(){
   const link=linkVal();
   if(link){const r=await partsFromLink(link);return r}
@@ -544,14 +582,14 @@ async function runJob(fixing){
   store.set("key",$("#key").value.trim());syncSetup();
   busy=true;canGo();
   try{
-    let lines,name,reference=null;
+    let lines,name,reference=null,usedAudio=false;
     if(fixing){
       const old=parseSrt(await srtFile.text());
       if(!old.length)throw new Error("Couldn't read any subtitles from that file.");
       name=srtFile.name.replace(/\.(ar-en|ar|en)?\.?(srt|vtt)$/i,"")+".fixed";
-      const audio=(file||linkVal())&&$("#key").value.trim()?await getAudioParts():null;
+      const audio=(file||linkVal())&&($("#key").value.trim()||ekeyVal())?await getWords():null;
       if(audio){
-        lines=buildLines(await transcribeParts(audio.parts));
+        lines=buildLines(audio.words);usedAudio=true;
         reference=old.map(c=>c.ar).filter(Boolean).join("\n");
       }else{
         lines=old.filter(c=>c.ar.trim()).map(c=>({start:c.start,end:c.end,ar:c.ar}));
@@ -559,11 +597,11 @@ async function runJob(fixing){
       }
       if(!$("#ckey").value.trim()&&!$("#key").value.trim())throw new Error("Add a Claude key (Settings) or a Groq key to fix subtitles.");
     }else{
-      const audio=await getAudioParts();name=audio.name;
-      lines=buildLines(await transcribeParts(audio.parts));
+      const audio=await getWords();name=audio.name;usedAudio=true;
+      lines=buildLines(audio.words);
     }
     if(!lines.length)throw new Error("No speech was found in that audio.");
-    const engine=await cleanAndTranslate(lines,reference);
+    const engine=await cleanAndTranslate(lines,reference)+(usedAudio?" · Transcribed by "+(ekeyVal()?"ElevenLabs Scribe v2":$("#asr").value):"");
     cur={id:Date.now(),name,segs:lines,engine,when:new Date().toISOString()};
     saveHist(cur);show(cur);
     const fixedCount=lines.filter(l=>l.raw&&l.raw!==l.ar).length;
