@@ -65,7 +65,7 @@ details.settings[open]{display:grid;gap:10px}
 .ar{font-family:var(--arabic);direction:rtl;text-align:right;font-size:1.15rem;line-height:1.9}
 .en{font-size:1rem}
 .actions{display:flex;flex-wrap:wrap;gap:8px}
-.hist{display:grid;gap:6px}
+.hist{display:grid;gap:6px;grid-template-columns:minmax(0,1fr)}
 .hist button{background:var(--bg);color:var(--fg);border:1px solid var(--line);text-align:left;font-weight:500;display:flex;justify-content:space-between;gap:8px}
 .hist button span:last-child{color:var(--muted);font:12px var(--mono);white-space:nowrap}
 .hist button span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
@@ -205,9 +205,9 @@ const DIALECTS={
 $("#dialect").innerHTML=Object.keys(DIALECTS).map(k=>'<option>'+k+'</option>').join("");
 
 // ---------- settings ----------
-const SAVED={key:"",ckey:"",cmodel:"claude-sonnet-5-5",llm:"openai/gpt-oss-120b",asr:"whisper-large-v3",helper:"",hkey:"",dialect:"Gulf / Saudi"};
-for(const k in SAVED){const v=store.get(k,SAVED[k]);if($("#"+k))$("#"+k).value=(k==="dialect"&&!DIALECTS[v])?SAVED.dialect:v;
-  $("#"+k)&&$("#"+k).addEventListener("change",()=>{store.set(k,$("#"+k).value.trim());if(k==="key")syncSetup();if(k==="helper")linkInfo()})}
+const SAVED={key:"",ckey:"",cmodel:"claude-sonnet-5-5",llm:"openai/gpt-oss-120b",asr:"whisper-large-v3",helper:"https://scribear-helper.onrender.com",hkey:"",dialect:"Gulf / Saudi"};
+for(const k in SAVED){const v=store.get(k,SAVED[k])||SAVED[k];if($("#"+k))$("#"+k).value=(k==="dialect"&&!DIALECTS[v])?SAVED.dialect:v;
+  $("#"+k)&&["input","change"].forEach(ev=>$("#"+k).addEventListener(ev,()=>{store.set(k,$("#"+k).value.trim());if(k==="key"){ev==="change"?syncSetup():canGo()}if(k==="helper")linkInfo()}))}
 const helperUrl=()=>$("#helper").value.trim().replace(/\/+$/,"");
 const linkVal=()=>$("#link").value.trim();
 const syncSetup=()=>{$("#setupCard").hidden=!!$("#key").value.trim()&&store.get("key","")===$("#key").value.trim();canGo()};
