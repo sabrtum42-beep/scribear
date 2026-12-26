@@ -345,16 +345,29 @@ function wordsFromSegments(segs){
 
 // ---------- subtitle lines from word timings: pauses, ≤42 chars, 1–7 s ----------
 const MAX_CHARS=42,MAX_DUR=7,MIN_DUR=1,PAUSE=.55,SOFT_PAUSE=.3,LINGER=.35;
+const WEAK=/^(إذا|اذا|أن|ان|إن|لكن|لأن|في|من|عن|على|إلى|الى|أو|او|ثم|ليس|لا|ما|لم|لن|حتى|هو|هي|اللي|الذي|التي|بأي|أي|وأن|وإن|وهذا|هذا)$/;
 function buildLines(words){
   words=words.filter(w=>(w.word||"").trim());
   const lines=[];let cur=[];
   const text=ws=>ws.map(w=>w.word.trim()).join(" ");
   const flush=()=>{if(cur.length){lines.push({start:cur[0].start,end:cur[cur.length-1].end,ar:text(cur)});cur=[]}};
+  // too long: cut at the best spot (comma, pause, not after a joining word) instead of mid-phrase
+  const cut=()=>{
+    let best=-1,score=-9;
+    for(let i=1;i<=cur.length;i++){
+      const left=text(cur.slice(0,i)).length;if(left<12)continue;
+      const prev=cur[i-1].word.trim(),gap=i<cur.length?cur[i].start-cur[i-1].end:0;
+      const s=(/[،,:؛]$/.test(prev)?1:0)+Math.min(gap,1)+left/100-(WEAK.test(prev)?.8:0);
+      if(s>score){score=s;best=i}
+    }
+    if(best<0){flush();return}
+    const rest=cur.slice(best);cur=cur.slice(0,best);flush();cur=rest;
+  };
   for(const w of words){
     if(cur.length){
-      const last=cur[cur.length-1],gap=w.start-last.end,cand=text(cur)+" "+w.word.trim();
-      const longEnough=text(cur).length>=18&&(last.end-cur[0].start)>=1.5;
-      if(gap>=PAUSE||cand.length>MAX_CHARS||w.end-cur[0].start>MAX_DUR||(longEnough&&gap>=SOFT_PAUSE))flush();
+      const last=cur[cur.length-1],gap=w.start-last.end;
+      if(gap>=PAUSE||/[.؟?!]$/.test(last.word.trim()))flush();
+      else if((text(cur)+" "+w.word.trim()).length>MAX_CHARS||w.end-cur[0].start>MAX_DUR)cut();
     }
     cur.push(w);
   }
@@ -372,6 +385,18 @@ function buildLines(words){
   merged.forEach((ln,i)=>{const nxt=i+1<merged.length?merged[i+1].start-.05:Infinity;
     ln.end=Math.max(ln.end,Math.min(Math.max(ln.end+LINGER,ln.start+MIN_DUR),nxt))});
   return merged;
+}
+// a "correction" that adds/drops a negation or rewrites most of a line is not a correction: keep the original
+const normAr=s=>s.replace(/[\u064B-\u0652\u0640]/g,"").replace(/[أإآ]/g,"ا").replace(/ة/g,"ه").replace(/ى/g,"ي").replace(/[^\u0621-\u064Aa-zA-Z0-9\s]/g," ").split(/\s+/).filter(Boolean);
+const NEG=new Set(["لا","ما","لم","لن","ليس","مو","مب","موب","مش","ولا","وما","غير"]);
+function safeFix(raw,fix){
+  if(!fix)return raw;
+  const a=normAr(raw),b=normAr(fix.replace(/\[غير واضح\]/g," ")),neg=x=>x.filter(w=>NEG.has(w)).map(w=>w.replace(/^و(?=لا|ما)/,"")).sort().join();
+  if(neg(a)!==neg(b))return raw;
+  const setB=new Set(b),kept=a.filter(w=>setB.has(w)).length;
+  if(a.length>=4&&kept/a.length<.5)return raw;
+  if(b.length>a.length+2)return raw;
+  return fix;
 }
 
 // ---------- read an existing SRT/VTT ----------
@@ -413,6 +438,10 @@ Rules:
   "المرة طيبة" = "she's a nice woman" (not "the bitter is good"); "موثّقة" about an account = "verified";
   "نجمة" about an account = "badge"; "ساعة" given as a gift = "watch" (not "hour"); "وش/ايش" = "what".
 - Keep names, places and brand names (TikTok, Snapchat...) as they are normally written in English.
+- Accuracy comes first. Keep every negation (لا، ما، لم، ليس), condition (إذا، بشرط) and ruling exactly as said:
+  never turn "not allowed" into "allowed" or the reverse. Do not add or guess anything the speaker did not say.
+- Keep Islamic terms the way English-speaking Muslims say them (Duha, wudu, Rawatib, Allah). "ومن باب أولى" = "all the more so".
+- If a sentence carries on into the next line, do not end the line with a full stop.
 - Exactly one English line per Arabic line, same numbers. Never merge or split lines; if a sentence runs
   across lines, split your English at the same point so each line matches its Arabic.
 - Keep each line short, like a subtitle. No notes or explanations.
@@ -447,7 +476,7 @@ async function askClaude(system,transcript,task){
 // free fallback: Groq-hosted model with the same instructions
 async function askGroq(system,transcript,task){
   const j=await groq("/chat/completions",{method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({model:$("#llm").value.trim()||"openai/gpt-oss-120b",temperature:.2,max_tokens:16000,
+    body:JSON.stringify({model:$("#llm").value.trim()||"openai/gpt-oss-120b",...(/gpt-oss/.test($("#llm").value.trim()||"gpt-oss")?{reasoning_effort:"high"}:{}),temperature:.2,max_tokens:16000,
       messages:[{role:"system",content:system+"\n\nFull transcript:\n"+transcript},{role:"user",content:task}]})},"Working");
   return j.choices?.[0]?.message?.content||"";
 }
@@ -468,13 +497,13 @@ async function runPass(ask,system,lines,srcKey,outKey,label,extra,p0,p1,chunk){
   }
   return res;
 }
-async function cleanAndTranslate(lines,reference){
+async function cleanAndTranslate(lines,reference,skipClean){
   const useClaude=!!$("#ckey").value.trim(), ask=useClaude?askClaude:askGroq, chunk=useClaude?150:60;
   const d=DIALECTS[$("#dialect").value].name, ctx=$("#ctx").value.trim();
   let extra=ctx?"About this recording: "+ctx:"";
   if(reference)extra+="\n\nAn older, less accurate transcript of the same audio, for reference only (its line numbers do not match):\n"+reference;
-  const fixed=await runPass(ask,CLEAN_SYSTEM(d),lines,"ar","ar","Correcting Arabic",extra,50,75,chunk);
-  lines.forEach((l,i)=>{l.raw=l.ar;l.ar=fixed[i+1]||l.ar});
+  const fixed=skipClean?{}:await runPass(ask,CLEAN_SYSTEM(d),lines,"ar","ar","Correcting Arabic",extra,50,75,chunk);
+  lines.forEach((l,i)=>{l.raw=l.ar;l.ar=safeFix(l.ar,fixed[i+1])});
   const en=await runPass(ask,TRANSLATE_SYSTEM(d),lines,"ar","en","Translating",ctx?"About this recording: "+ctx:"",75,100,chunk);
   lines.forEach((l,i)=>l.en=en[i+1]||"");
   return useClaude?"Claude ("+($("#cmodel").value.trim()||"claude-sonnet-5-6")+")":"Groq "+($("#llm").value.trim()||"openai/gpt-oss-120b")+" (add a Claude key for better dialect)";
@@ -539,7 +568,7 @@ async function partsFromLink(url){
 // ---------- main ----------
 // ElevenLabs Scribe: strongest on dialect, takes big files whole and fetches YouTube links itself
 async function scribe(src,label){
-  for(let attempt=0;attempt<4;attempt++){
+  for(let attempt=0;attempt<8;attempt++){
     const fd=new FormData();
     fd.append("model_id","scribe_v2");fd.append("language_code","ar");fd.append("timestamps_granularity","word");fd.append("tag_audio_events","false");
     if(src.url)fd.append("source_url",src.url);else fd.append("file",src.blob,src.name||"audio.mp3");
@@ -550,7 +579,12 @@ async function scribe(src,label){
       return (j.words||[]).filter(w=>w.type==="word"&&w.start!=null).map(w=>({word:(w.text||"").trim(),start:w.start,end:w.end}))}
     let msg="";try{const d=(await r.json()).detail;msg=typeof d==="string"?d:(d&&d.message)||""}catch(e){}
     if(r.status===401||r.status===403){const e=new Error("ElevenLabs rejected the key or it has no credit left. "+msg);e.fatal=true;throw e}
-    if((r.status===429||r.status>=500)&&attempt<3){for(let s=8*(attempt+1);s>0;s--){setStatus(label+" · ElevenLabs is busy, retrying in "+s+"s");await sleep(1000)}continue}
+    if((r.status===429||r.status>=500)&&attempt<4){for(let s=8*(attempt+1);s>0;s--){setStatus(label+" · ElevenLabs is busy, retrying in "+s+"s");await sleep(1000)}continue}
+    // YouTube refuses these fetches at random; the same link usually works a few tries later
+    if(src.url&&r.status===400&&/download/i.test(msg)){
+      if(attempt<7){setStatus(label+" · YouTube said no, trying again ("+(attempt+2)+" of 8)");await sleep(2500);continue}
+      throw new Error("ElevenLabs couldn't download that link after 8 tries. Try again in a minute, or download the video and choose the file.");
+    }
     throw new Error("ElevenLabs error "+r.status+": "+(msg||"unknown"));
   }
 }
@@ -601,7 +635,7 @@ async function runJob(fixing){
       lines=buildLines(audio.words);
     }
     if(!lines.length)throw new Error("No speech was found in that audio.");
-    const engine=await cleanAndTranslate(lines,reference)+(usedAudio?" · Transcribed by "+(ekeyVal()?"ElevenLabs Scribe v2":$("#asr").value):"");
+    const engine=await cleanAndTranslate(lines,reference,usedAudio&&!!ekeyVal()&&!$("#ckey").value.trim())+(usedAudio?" · Transcribed by "+(ekeyVal()?"ElevenLabs Scribe v2":$("#asr").value):"");
     cur={id:Date.now(),name,segs:lines,engine,when:new Date().toISOString()};
     saveHist(cur);show(cur);
     const fixedCount=lines.filter(l=>l.raw&&l.raw!==l.ar).length;
