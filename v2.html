@@ -127,7 +127,7 @@ label.pick.has{border-color:var(--accent);border-style:solid;background:var(--ac
         <div class="field"><label for="ckey">Claude API key (clean-up + translation)</label>
           <input type="password" id="ckey" placeholder="sk-ant-…" autocomplete="off" spellcheck="false"></div>
         <div class="field"><label for="cmodel">Claude model</label>
-          <input type="text" id="cmodel" value="claude-sonnet-5-5" spellcheck="false"></div>
+          <input type="text" id="cmodel" value="claude-sonnet-5-6" spellcheck="false"></div>
       </div>
       <p class="note">Get a key at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>. Without one, the free Groq model below does the clean-up and translation (weaker on dialect).</p>
       <div class="row">
@@ -205,7 +205,7 @@ const DIALECTS={
 $("#dialect").innerHTML=Object.keys(DIALECTS).map(k=>'<option>'+k+'</option>').join("");
 
 // ---------- settings ----------
-const SAVED={key:"",ckey:"",cmodel:"claude-sonnet-5-5",llm:"openai/gpt-oss-120b",asr:"whisper-large-v3",helper:"https://scribear-helper.onrender.com",hkey:"",dialect:"Gulf / Saudi"};
+const SAVED={key:"",ckey:"",cmodel:"claude-sonnet-5-6",llm:"openai/gpt-oss-120b",asr:"whisper-large-v3",helper:"https://scribear-helper.onrender.com",hkey:"",dialect:"Gulf / Saudi"};
 for(const k in SAVED){const v=store.get(k,SAVED[k])||SAVED[k];if($("#"+k))$("#"+k).value=(k==="dialect"&&!DIALECTS[v])?SAVED.dialect:v;
   $("#"+k)&&["input","change"].forEach(ev=>$("#"+k).addEventListener(ev,()=>{store.set(k,$("#"+k).value.trim());if(k==="key"){ev==="change"?syncSetup():canGo()}if(k==="helper")linkInfo()}))}
 const helperUrl=()=>$("#helper").value.trim().replace(/\/+$/,"");
@@ -427,7 +427,7 @@ async function askClaude(system,transcript,task){
     let r;
     try{r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":$("#ckey").value.trim(),
       "anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
-      body:JSON.stringify({model:$("#cmodel").value.trim()||"claude-sonnet-5-5",max_tokens:16000,temperature:.2,
+      body:JSON.stringify({model:$("#cmodel").value.trim()||"claude-sonnet-5-6",max_tokens:16000,
         system:[{type:"text",text:system},{type:"text",text:"Full transcript:\n"+transcript,cache_control:{type:"ephemeral"}}],
         messages:[{role:"user",content:task}]})})}
     catch(e){await sleep(2000);continue}
@@ -473,7 +473,7 @@ async function cleanAndTranslate(lines,reference){
   lines.forEach((l,i)=>{l.raw=l.ar;l.ar=fixed[i+1]||l.ar});
   const en=await runPass(ask,TRANSLATE_SYSTEM(d),lines,"ar","en","Translating",ctx?"About this recording: "+ctx:"",75,100,chunk);
   lines.forEach((l,i)=>l.en=en[i+1]||"");
-  return useClaude?"Claude ("+($("#cmodel").value.trim()||"claude-sonnet-5-5")+")":"Groq "+($("#llm").value.trim()||"openai/gpt-oss-120b")+" (add a Claude key for better dialect)";
+  return useClaude?"Claude ("+($("#cmodel").value.trim()||"claude-sonnet-5-6")+")":"Groq "+($("#llm").value.trim()||"openai/gpt-oss-120b")+" (add a Claude key for better dialect)";
 }
 
 // ---------- get audio parts from a file or a link ----------
