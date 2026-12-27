@@ -286,6 +286,12 @@ function wav(pcm){
 }
 
 // ---------- Groq calls with rate-limit handling ----------
+// "try again in 157.5ms" / "7.2s" / "1m23.5s" / "2h5m" -> seconds
+function waitFrom(msg){
+  const m=/try again in ((?:[\d.]+(?:ms|h|m|s))+)/i.exec(msg||"");if(!m)return 0;
+  let s=0;for(const p of m[1].matchAll(/([\d.]+)(ms|h|m|s)/gi))s+=parseFloat(p[1])*({ms:.001,s:1,m:60,h:3600})[p[2].toLowerCase()];
+  return s;
+}
 async function groq(path,opts,label){
   for(let attempt=0;attempt<6;attempt++){
     let r;
@@ -296,9 +302,9 @@ async function groq(path,opts,label){
     if(r.status===401)throw new Error("Groq rejected the API key. Paste a valid key from console.groq.com/keys.");
     if(r.status===429||r.status>=500){
       let wait=parseFloat(r.headers.get("retry-after"))||0;
-      const m=/try again in ([\d.]+)(m|s)/i.exec(msg);if(m)wait=parseFloat(m[1])*(m[2].toLowerCase()==="m"?60:1);
+      wait=Math.max(wait,waitFrom(msg));
       wait=Math.max(wait,5*(attempt+1));
-      if(wait>900)throw new Error("Groq's free limit is used up for now. "+msg);
+      if(wait>900)throw new Error("Groq's free limit for today is used up. Try again in about "+(wait>=5400?Math.round(wait/3600)+" hours":Math.ceil(wait/60)+" minutes")+".");
       for(let s=Math.ceil(wait);s>0;s--){setStatus(label+" · rate limited, retrying in "+s+"s");await sleep(1000)}
       continue;
     }
@@ -605,7 +611,14 @@ async function scribeAudio(){
     return {name:r.name,words};
   }
 }
+// keep the last transcription, so pressing the button again never transcribes (or pays for) the same clip twice
+let lastAudio=null;
 async function getWords(){
+  const key=[ekeyVal()?"e":$("#asr").value+$("#dialect").value+$("#ctx").value,linkVal()||(file?file.name+file.size+file.lastModified:"")].join("|");
+  if(lastAudio&&lastAudio.key===key)return {name:lastAudio.name,words:lastAudio.words};
+  const got=await fetchWords();if(got.words.length)lastAudio={key,...got};return got;
+}
+async function fetchWords(){
   if(ekeyVal())return scribeAudio();
   const a=await getAudioParts();return {name:a.name,words:await transcribeParts(a.parts)};
 }
@@ -639,7 +652,12 @@ async function runJob(fixing){
       lines=buildLines(audio.words);
     }
     if(!lines.length)throw new Error("No speech was found in that audio.");
-    const engine=await cleanAndTranslate(lines,reference,usedAudio&&!!ekeyVal()&&!$("#ckey").value.trim())+(usedAudio?" · Transcribed by "+(ekeyVal()?"ElevenLabs Scribe v2":$("#asr").value):"");
+    let engine;
+    try{engine=await cleanAndTranslate(lines,reference,usedAudio&&!!ekeyVal()&&!$("#ckey").value.trim())+(usedAudio?" · Transcribed by "+(ekeyVal()?"ElevenLabs Scribe v2":$("#asr").value):"")}
+    catch(e){ // don't lose the Arabic if only the translation failed
+      lines.forEach(l=>{l.en=l.en||""});show({id:Date.now(),name,segs:lines,engine:"",when:new Date().toISOString()});
+      throw new Error("The Arabic is ready below, but the English didn't finish. "+e.message+(usedAudio?" Press the button again to finish it; the audio won't be transcribed again.":""));
+    }
     cur={id:Date.now(),name,segs:lines,engine,when:new Date().toISOString()};
     saveHist(cur);show(cur);
     const fixedCount=lines.filter(l=>l.raw&&l.raw!==l.ar).length;
